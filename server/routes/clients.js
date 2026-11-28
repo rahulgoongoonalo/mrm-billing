@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const { currentCompany } = require('../config/tenant');
+const { currentCompany, currentCompanyKey, runWithCompany } = require('../config/tenant');
+const { COMPANIES } = require('../config/companies');
+const clientMove = require('../services/clientMove');
 const Client = require('../models/Client');
 const RoyaltyAccounting = require('../models/RoyaltyAccounting');
 const ReferralDeal = require('../models/ReferralDeal');
@@ -406,6 +408,60 @@ router.post('/bulk', async (req, res) => {
   } catch (error) {
     console.error('Error bulk importing clients:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Move a client to another company (Client Master > Move to ...).
+// Everything the client has goes with it, unchanged, under the same client ID
+// (services/clientMove.js). After a move, a user (not an admin) cannot move
+// that client again for 7 days.
+// ---------------------------------------------------------------------------
+const isAdmin = (req) => req.user?.role === 'admin';
+const sendMoveError = (res, err) => {
+  if (err instanceof clientMove.MoveError) return res.status(err.status).json({ message: err.message });
+  console.error('Client move failed:', err);
+  return res.status(500).json({ message: `Move failed: ${err.message}` });
+};
+
+// @route   GET /api/clients/:id/move-preview?to=kangabeats
+// @desc    What a move would do (for the warning screen); changes nothing
+router.get('/:id/move-preview', async (req, res) => {
+  try {
+    const preview = await clientMove.previewMove({
+      clientId: req.params.id, from: currentCompanyKey(), to: String(req.query.to || ''), isAdmin: isAdmin(req),
+    });
+    res.json({ ...preview, isAdmin: isAdmin(req) });
+  } catch (err) {
+    sendMoveError(res, err);
+  }
+});
+
+// @route   POST /api/clients/:id/move   { to, confirm }
+// @desc    Move the client, its entries and its history to another company
+router.post('/:id/move', async (req, res) => {
+  const clientId = req.params.id;
+  const from = currentCompanyKey();
+  const to = String(req.body?.to || '');
+  // The warning screen makes the user type the client ID; the server checks it too.
+  if (String(req.body?.confirm || '').trim().toUpperCase() !== clientId.toUpperCase()) {
+    return res.status(400).json({ message: `Type ${clientId} to confirm the move.` });
+  }
+  try {
+    const result = await clientMove.moveClient({
+      clientId, from, to, by: req.user?.email || '', isAdmin: isAdmin(req),
+    });
+    // Recorded in both companies: the target's record travels with the client,
+    // the source's keeps a trace of where it went.
+    const event = (where) => ({ action: 'client.moved', clientId, clientName: result.name, meta: { from, to, where, entries: result.entries } });
+    await runWithCompany(to, () => activity.record(req, event('in')));
+    await runWithCompany(from, () => activity.record(req, event('out')));
+    res.json({
+      ...result,
+      message: `${result.name} (${clientId}) moved to ${COMPANIES[to].name}`,
+    });
+  } catch (err) {
+    sendMoveError(res, err);
   }
 });
 

@@ -15,6 +15,8 @@ const ACTIONS = [
   'client.reactivated',
   'client.deleted',
   'client.imported',
+  // Moved to / from another company (meta: { from, to }).
+  'client.moved',
   'client.viewed',
   'mail.sent',
   'mail.failed',

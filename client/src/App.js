@@ -4,6 +4,7 @@ import { AppProvider } from './contexts/AppContext';
 import AppShell from './components/AppShell';
 import AuthModal from './components/AuthModal';
 import Footer from './components/Footer';
+import UpdateNotice from './components/UpdateNotice';
 import './styles/App.css';
 
 function AppContent() {
@@ -41,6 +42,8 @@ function App() {
   return (
     <AuthProvider>
       <AppContent />
+      {/* "New update available - Reload", on every screen (utils/appUpdate.js). */}
+      <UpdateNotice />
     </AuthProvider>
   );
 }

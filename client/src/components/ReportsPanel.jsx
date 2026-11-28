@@ -16,7 +16,7 @@ import {
   downloadCsv,
   SOCIETY_FIELDS as CLIENT_SOCIETY_FIELDS,
 } from '../utils/clientProfile';
-import { COMPANY } from '../company';
+import { COMPANY, COMPANY_LIST } from '../company';
 
 // Column order on the reports: the original seven, then the societies added later.
 const REPORT_SOCIETIES = ['IPRS', 'PRS', 'Sound Exchange', 'ISAMRA', 'ASCAP', 'PPL', 'MLC', 'BMI', 'SOCAN', 'IMRO'];
@@ -1675,6 +1675,17 @@ function ReportsPanel({ onClose, embedded = false, activeReport: activeReportPro
                   </svg>
                   Remove Client
                 </button>
+                {COMPANY_LIST.filter(c => c.key !== COMPANY.key).map(c => (
+                  <button key={c.key} className="btn btn-secondary" onClick={() => openModal('moveClient')} title={`Move a client, with all its entries, to ${c.name}`}>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="17 1 21 5 17 9"></polyline>
+                      <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                      <polyline points="7 23 3 19 7 15"></polyline>
+                      <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                    </svg>
+                    Move to {c.badge}
+                  </button>
+                ))}
                 <button className="btn btn-primary" onClick={() => exportCSV('client-master')}>
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>

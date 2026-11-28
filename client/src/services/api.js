@@ -102,6 +102,10 @@ export const clientApi = {
   delete: (clientId, permanent = false) => 
     api.delete(`/clients/${clientId}${permanent ? '?permanent=true' : ''}`),
   bulkImport: (clients) => api.post('/clients/bulk', { clients }),
+  // Move a client to the other company (Client Master > Move). The preview
+  // changes nothing; the move needs the client ID typed as confirmation.
+  movePreview: (clientId, to) => api.get(`/clients/${encodeURIComponent(clientId)}/move-preview`, { params: { to } }),
+  move: (clientId, to, confirm) => api.post(`/clients/${encodeURIComponent(clientId)}/move`, { to, confirm }, { timeout: 120000 }),
 };
 
 // Royalty Accounting API

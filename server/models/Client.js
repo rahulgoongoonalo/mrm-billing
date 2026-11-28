@@ -174,12 +174,14 @@ const clientSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   },
-  // Set on a client moved here from another company (scripts/moveClientToCompany.js),
-  // e.g. { company: 'mrm', at: <date> }. Old statement links from that company
-  // are redirected here. Absent on every other client.
+  // Set on a client moved here from another company (services/clientMove.js:
+  // the Client Master "Move" button or scripts/moveClientToCompany.js), e.g.
+  // { company: 'mrm', at: <date>, by: <email> }. Old statement links from that
+  // company are redirected here. Absent on every other client.
   movedFrom: {
     company: { type: String },
-    at: { type: Date }
+    at: { type: Date },
+    by: { type: String }
   },
   updatedAt: {
     type: Date,
