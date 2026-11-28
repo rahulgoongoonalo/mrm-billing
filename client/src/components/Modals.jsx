@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../contexts/AppContext';
 import ClientFormModal from './ClientFormModal';
+import MoveClientModal from './MoveClientModal';
 import { COMPANY } from '../company';
 
 // Remove Client Modal
@@ -140,6 +141,8 @@ function Modals() {
 
   if (!activeModal) return null;
   if (activeModal === 'addClient') return <ClientFormModal onClose={closeModal} />;
+  // Draws its own overlay: it must not close by a stray click while a move runs.
+  if (activeModal === 'moveClient') return <MoveClientModal onClose={closeModal} />;
 
   return (
     <div className="modal-overlay show" onClick={(e) => e.target === e.currentTarget && closeModal()}>

@@ -20,8 +20,10 @@ const MONTHS = [
 function MonthTabs() {
   const { currentMonth, setCurrentMonth, billingEntries, selectedClient, settings } = useApp();
   const fy = settings?.financialYear;
+  // Calendar year of a month in the selected financial year (Jan-Mar fall in the second one).
+  const yearOf = (key) => (['jan', 'feb', 'mar'].includes(key) ? fy.endYear : fy.startYear);
   // Months before the selected client joined stay clickable (to look) but read as locked.
-  const locked = (key) => !!fy && isBeforeJoining(selectedClient, { month: key, year: ['jan', 'feb', 'mar'].includes(key) ? fy.endYear : fy.startYear });
+  const locked = (key) => !!fy && isBeforeJoining(selectedClient, { month: key, year: yearOf(key) });
 
   // Calculate which months have data
   const monthsWithData = useMemo(() => {
@@ -43,6 +45,7 @@ function MonthTabs() {
           title={locked(month.key) ? `Locked: ${selectedClient.name} joined in ${joiningMonthLabel(selectedClient)}` : undefined}
         >
           {month.label}
+          {fy && <span className="month-tab-year">-{String(yearOf(month.key)).slice(-2)}</span>}
           <span className="badge"></span>
         </button>
       ))}

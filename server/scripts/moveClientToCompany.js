@@ -6,19 +6,10 @@
 //   node scripts/moveClientToCompany.js --restore <backup file>            (dry run)
 //   node scripts/moveClientToCompany.js --restore <backup file> --apply    (undo a move)
 //
-// For each client, a move:
-//   1. reads the client, all its royalty entries and its activity from the
-//      source company, and refuses if it has referral records or if the target
-//      already holds that client ID or any of those records;
-//   2. writes a full backup (backups/client-moves/...json) before changing anything;
-//   3. copies every record into the target unchanged (same _id, same fields,
-//      same client ID), marking the client with movedFrom so old statement links
-//      redirect, and setting the target company's fixed bank account if it has one;
-//   4. checks the copies field by field, and that the statement (every month and
-//      the closing balance) comes out the same in the target;
-//   5. checks the source records were not edited meanwhile, then deletes them
-//      from the source. On any failure before this step, the copies are removed
-//      and the source is left as it was.
+// The move itself is services/clientMove.js - the same code the Client Master
+// "Move" button runs (all its checks, the lock and the database backup). The
+// script also writes a backup file (backups/client-moves/...json), and runs as
+// an admin, so the 7-day rule for users does not stop it.
 //
 // --restore puts a moved client back exactly as the backup holds it and
 // removes it from the target.
@@ -28,15 +19,10 @@ const dns = require('dns');
 dns.setServers(['1.1.1.1', '8.8.8.8']);
 
 const fs = require('fs');
-const path = require('path');
-const util = require('util');
 const mongoose = require('mongoose');
 const { EJSON } = mongoose.mongo.BSON;
-const { COMPANIES, DEFAULT_COMPANY, isCompanyKey } = require('../config/companies');
-const { runWithCompany } = require('../config/tenant');
-const Client = require('../models/Client');
-const RoyaltyAccounting = require('../models/RoyaltyAccounting');
-const { buildStatement } = require('../services/statementBuilder');
+const { DEFAULT_COMPANY, isCompanyKey } = require('../config/companies');
+const { previewMove, moveClient, readClient, cols, dbFor } = require('../services/clientMove');
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -49,130 +35,15 @@ const FROM = flag('--from') || DEFAULT_COMPANY;
 const TO = flag('--to');
 const CLIENT_IDS = args.filter((a, i) => !a.startsWith('--') && !['--to', '--from', '--restore'].includes(args[i - 1]));
 
-const BACKUP_DIR = path.join(__dirname, '..', 'backups', 'client-moves');
-
-const dbFor = (key) => {
-  const name = COMPANIES[key].dbName;
-  return name ? mongoose.connection.useDb(name, { useCache: true }).db : mongoose.connection.db;
-};
-const cols = (db) => ({
-  clients: db.collection('clients'),
-  entries: db.collection('royaltyAccounting'),
-  activity: db.collection('activityEvents'),
-  deals: db.collection('referralDeals'),
-});
-
-// Same document? Compared as canonical extended JSON (types included).
-const same = (a, b) => util.isDeepStrictEqual(EJSON.serialize(a), EJSON.serialize(b));
-const ids = (docs) => docs.map((d) => d._id);
-
-// Statement exactly as the statement page builds it, in the given company.
-async function statementIn(company, clientId) {
-  return runWithCompany(company, async () => {
-    const client = await Client.findOne({ clientId });
-    const rows = await RoyaltyAccounting.find({ clientId }).lean();
-    const st = client && rows.length ? buildStatement(client, rows, { mode: 'full' }) : null;
-    if (!st) return null;
-    // Which bank account it shows is set by the company, not the ledger.
-    const { paymentAccount, ...rest } = st;
-    return rest;
-  });
-}
-
-async function readClient(company, clientId) {
-  const c = cols(dbFor(company));
-  const clients = await c.clients.find({ clientId }).toArray();
-  return {
-    clients,
-    entries: await c.entries.find({ clientId }).toArray(),
-    activity: await c.activity.find({ clientId }).toArray(),
-    deals: await c.deals.find({ clientId }).toArray(),
-  };
-}
-
 async function moveOne(clientId) {
   console.log(`\n=== ${clientId}: ${FROM} -> ${TO} ${APPLY ? '' : '(dry run)'}`);
-  const src = cols(dbFor(FROM));
-  const dst = cols(dbFor(TO));
-
-  const data = await readClient(FROM, clientId);
-  if (data.clients.length !== 1) throw new Error(`${clientId}: expected 1 client in ${FROM}, found ${data.clients.length}`);
-  if (data.deals.length) throw new Error(`${clientId}: has ${data.deals.length} referral deal(s) - not moved automatically`);
-  const client = data.clients[0];
-  console.log(`  ${client.name} | ${data.entries.length} entries | ${data.activity.length} activity | payment account ${client.paymentAccount || '-'}`);
-
-  // Nothing of this client may already be in the target.
-  const clash = await dst.clients.countDocuments({ $or: [{ clientId }, { _id: client._id }] })
-    + await dst.entries.countDocuments({ $or: [{ clientId }, { _id: { $in: ids(data.entries) } }] })
-    + await dst.activity.countDocuments({ _id: { $in: ids(data.activity) } });
-  if (clash) throw new Error(`${clientId}: ${TO} already holds ${clash} record(s) of this client`);
-
-  const before = await statementIn(FROM, clientId);
-  console.log(`  statement in ${FROM}: ${before ? `${before.lines.length} months, closing ${before.closing}` : 'none'}`);
-  if (!APPLY) return { clientId, dryRun: true, closing: before && before.closing };
-
-  // 2. Backup first.
-  fs.mkdirSync(BACKUP_DIR, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const file = path.join(BACKUP_DIR, `${stamp}_${clientId.replace(/[^\w-]/g, '_')}_${FROM}-to-${TO}.json`);
-  fs.writeFileSync(file, EJSON.stringify({ createdAt: new Date(), clientId, from: FROM, to: TO, ...data }, null, 1, { relaxed: false }));
-  console.log(`  backup: ${file}`);
-
-  // 3. Copy.
-  const fixedAccount = COMPANIES[TO].paymentAccount;
-  const movedClient = {
-    ...client,
-    ...(fixedAccount ? { paymentAccount: fixedAccount } : {}),
-    movedFrom: { company: FROM, at: new Date() },
-  };
-  const undoCopy = async () => {
-    await dst.clients.deleteOne({ _id: client._id });
-    if (data.entries.length) await dst.entries.deleteMany({ _id: { $in: ids(data.entries) } });
-    if (data.activity.length) await dst.activity.deleteMany({ _id: { $in: ids(data.activity) } });
-  };
-
-  try {
-    await dst.clients.insertOne(movedClient);
-    if (data.entries.length) await dst.entries.insertMany(data.entries, { ordered: true });
-    if (data.activity.length) await dst.activity.insertMany(data.activity, { ordered: true });
-
-    // 4. Check the copies.
-    const copied = await readClient(TO, clientId);
-    const { movedFrom, paymentAccount, ...copiedClient } = copied.clients[0] || {};
-    const { paymentAccount: srcAccount, ...srcClient } = client;
-    if (copied.clients.length !== 1 || !same(copiedClient, srcClient)) throw new Error('client record differs after copy');
-    const byId = (docs) => new Map(docs.map((d) => [String(d._id), d]));
-    for (const [name, list] of [['entries', data.entries], ['activity', data.activity]]) {
-      const got = byId(copied[name]);
-      if (got.size !== list.length || list.some((d) => !same(got.get(String(d._id)), d))) {
-        throw new Error(`${name} differ after copy`);
-      }
-    }
-    const after = await statementIn(TO, clientId);
-    if (!same(after, before)) throw new Error('statement differs after copy');
-    console.log(`  copied and checked: client, ${data.entries.length} entries, ${data.activity.length} activity; statement identical (closing ${after && after.closing})`);
-
-    // 5. Source unchanged since it was read?
-    const now = await readClient(FROM, clientId);
-    for (const name of ['clients', 'entries', 'activity', 'deals']) {
-      const was = byId(data[name]);
-      if (now[name].length !== data[name].length || now[name].some((d) => !same(was.get(String(d._id)), d))) {
-        throw new Error(`${clientId} was edited in ${FROM} during the move (${name}) - try again`);
-      }
-    }
-  } catch (err) {
-    await undoCopy();
-    throw new Error(`${err.message}. Copies removed from ${TO}; ${FROM} untouched.`);
+  if (!APPLY) {
+    const p = await previewMove({ clientId, from: FROM, to: TO, isAdmin: true });
+    console.log(`  ${p.name} | ${p.entries} entries | ${p.activity} activity | payment account ${p.paymentAccountBefore || '-'}`);
+    console.log(`  statement in ${FROM}: ${p.months ? `${p.months} months, closing ${p.closing}` : 'none'}`);
+    return { clientId, dryRun: true, closing: p.closing };
   }
-
-  const del = {
-    entries: data.entries.length ? (await src.entries.deleteMany({ _id: { $in: ids(data.entries) } })).deletedCount : 0,
-    activity: data.activity.length ? (await src.activity.deleteMany({ _id: { $in: ids(data.activity) } })).deletedCount : 0,
-    clients: (await src.clients.deleteOne({ _id: client._id })).deletedCount,
-  };
-  const left = await readClient(FROM, clientId);
-  console.log(`  removed from ${FROM}: client ${del.clients}, entries ${del.entries}, activity ${del.activity}; left there: ${left.clients.length + left.entries.length + left.activity.length}`);
-  return { clientId, closing: before && before.closing, backup: file };
+  return moveClient({ clientId, from: FROM, to: TO, by: 'script', isAdmin: true, fileBackup: true, log: (m) => console.log(m) });
 }
 
 async function restore(file) {

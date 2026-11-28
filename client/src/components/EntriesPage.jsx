@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { MONTH_LABELS, formatDateTime } from '../utils/format';
 import { SOCIETIES, SOCIETY_FIELDS } from '../utils/clientProfile';
 import Icon from './Icon';
-import { COMPANY } from '../company';
+import { COMPANY, COMPANY_LIST } from '../company';
 
 // All Entries: who did what, to which client, and when - one page.
 //
@@ -68,7 +68,7 @@ const inRange = (at, r) => {
 // ── What happened ───────────────────────────────────────────────────────
 const WORK_ACTIONS = [
   'entry.created', 'entry.updated', 'entry.submitted', 'entry.deleted',
-  'client.created', 'client.updated', 'client.deactivated', 'client.reactivated', 'client.deleted', 'client.imported',
+  'client.created', 'client.updated', 'client.deactivated', 'client.reactivated', 'client.deleted', 'client.imported', 'client.moved',
   'mail.sent', 'mail.failed',
 ];
 const DEFAULT_KIND = 'work';
@@ -81,7 +81,7 @@ const KINDS = [
   { id: 'submitted', label: 'Entries submitted', actions: ['entry.submitted'] },
   { id: 'deleted', label: 'Deleted / deactivated', actions: ['entry.deleted', 'client.deleted', 'client.deactivated'] },
   { id: 'viewed', label: 'Clients opened', actions: ['client.viewed'] },
-  { id: 'clients', label: 'Client master changes', actions: ['client.created', 'client.updated', 'client.deactivated', 'client.reactivated', 'client.deleted', 'client.imported'] },
+  { id: 'clients', label: 'Client master changes', actions: ['client.created', 'client.updated', 'client.deactivated', 'client.reactivated', 'client.deleted', 'client.imported', 'client.moved'] },
   { id: 'mail', label: 'Mail sent', actions: ['mail.sent', 'mail.failed'] },
   { id: 'login', label: 'Sign-ins', actions: ['auth.login'] },
 ];
@@ -97,11 +97,14 @@ const ACTION_INFO = {
   'client.reactivated': { pill: 'Reactivated', tone: 'green' },
   'client.deleted': { pill: 'Client deleted', tone: 'red' },
   'client.imported': { pill: 'Imported', tone: 'purple' },
+  'client.moved': { pill: 'Moved company', tone: 'orange' },
   'client.viewed': { pill: 'Opened', tone: 'muted' },
   'mail.sent': { pill: 'Mail sent', tone: 'blue' },
   'mail.failed': { pill: 'Mail failed', tone: 'red' },
   'auth.login': { pill: 'Signed in', tone: 'muted' },
 };
+
+const COMPANY_NAMES = Object.fromEntries(COMPANY_LIST.map((c) => [c.key, c.badge]));
 
 const PLACES = {
   'data-entry': 'Data Entry',
@@ -119,7 +122,7 @@ const WORK = [
   { key: 'edited', tone: 'orange', actions: ['entry.updated'], count: (n) => `${n} edited`, say: 'Edited' },
   { key: 'submitted', tone: 'blue', actions: ['entry.submitted'], count: (n) => `${n} submitted`, say: 'Submitted' },
   { key: 'deleted', tone: 'red', actions: ['entry.deleted', 'client.deleted'], count: (n) => `${n} deleted`, say: 'Deleted' },
-  { key: 'clients', tone: 'purple', actions: ['client.created', 'client.updated', 'client.deactivated', 'client.reactivated', 'client.imported'], count: (n) => plural(n, 'client update'), say: 'Client details updated' },
+  { key: 'clients', tone: 'purple', actions: ['client.created', 'client.updated', 'client.deactivated', 'client.reactivated', 'client.imported', 'client.moved'], count: (n) => plural(n, 'client update'), say: 'Client details updated' },
   { key: 'mail', tone: 'blue', actions: ['mail.sent'], count: (n) => plural(n, 'mail'), say: 'Mail sent' },
   { key: 'mailFailed', tone: 'red', actions: ['mail.failed'], count: (n) => plural(n, 'failed mail'), say: 'Mail failed' },
   { key: 'resaved', tone: 'muted', quiet: true, actions: ['entry.resaved'], count: (n) => `saved ${plural(n, 'time')} with no change`, say: 'Saved again, nothing changed' },
@@ -217,6 +220,7 @@ function describe(e) {
     case 'client.reactivated': return 'reactivated the client';
     case 'client.deleted': return `permanently deleted the client${m.entriesRemoved ? ` and its ${m.entriesRemoved} entries` : ''}`;
     case 'client.imported': return `imported ${m.count || 0} clients`;
+    case 'client.moved': return `moved the client from ${COMPANY_NAMES[m.from] || m.from} to ${COMPANY_NAMES[m.to] || m.to}${m.entries ? ` with its ${m.entries} entries` : ''}`;
     case 'client.viewed': return `opened the client in ${PLACES[m.where] || 'the app'}`;
     case 'mail.sent': return `${m.isTest ? 'sent a test mail' : 'mailed the client'}${m.subject ? `: ${m.subject}` : ''}`;
     case 'mail.failed': return `tried to mail the client, but it failed${m.error ? ` (${m.error})` : ''}`;
