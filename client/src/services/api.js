@@ -19,7 +19,7 @@ api.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
     // Which company's data this request is about (fixed for the tab).
-    config.headers['X-Company'] = COMPANY.key;
+    config.headers['X-Company'] = COMPANY.apiCompany || COMPANY.key;
     return config;
   },
   (error) => {
@@ -175,6 +175,25 @@ export const referralApi = {
   createPayout: (payout) => api.post('/referrals/payouts', payout),
   updatePayout: (id, payout) => api.put(`/referrals/payouts/${id}`, payout),
   deletePayout: (id) => api.delete(`/referrals/payouts/${id}`),
+};
+
+// Money Follow Up (collections workspace). Reads MRM + Kangabeats balances;
+// writes only its own records (calls, promises, tasks, settings).
+const fuClient = (company, clientId) => `/followup/clients/${company}/${encodeURIComponent(clientId)}`;
+export const followUpApi = {
+  home: (params = {}) => api.get('/followup/home', { params }),
+  dashboard: (params = {}) => api.get('/followup/dashboard', { params }),
+  updates: (params = {}) => api.get('/followup/updates', { params }),
+  updatesCount: () => api.get('/followup/updates/count'),
+  updatesSeen: () => api.post('/followup/updates/seen'),
+  updatesMark: (ids, action) => api.post('/followup/updates/mark', { ids, action }),
+  client: (company, clientId) => api.get(fuClient(company, clientId)),
+  logEvent: (company, clientId, body) => api.post(`${fuClient(company, clientId)}/events`, body),
+  saveWork: (company, clientId, body) => api.put(`${fuClient(company, clientId)}/work`, body),
+  updateTask: (id, body) => api.put(`/followup/tasks/${id}`, body),
+  settings: () => api.get('/followup/settings'),
+  saveSettings: (body) => api.put('/followup/settings', body),
+  testMail: () => api.post('/followup/settings/test-mail'),
 };
 
 // Settings API

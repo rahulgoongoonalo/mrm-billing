@@ -2083,10 +2083,14 @@ button.act-field.picked { border-color: var(--accent-blue); background: rgba(0, 
 .company-mark[data-company="kangabeats"] img { height: 100%; width: 100%; object-fit: contain; }
 .company-mark-lg { height: 38px; min-width: 38px; border-radius: 10px; }
 .company-mark-lg[data-company="kangabeats"] { width: 38px; }
+/* Money Follow Up: a round mark that fills its tile. */
+.company-mark[data-company="followup"] { width: 32px; padding: 2px; }
+.company-mark[data-company="followup"] img { height: 100%; width: 100%; object-fit: contain; }
+.company-mark-lg[data-company="followup"] { width: 38px; }
 
 /* Login screen: which portal to sign in to. */
 .company-toggle {
-  display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin: -8px 0 24px; padding: 4px;
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: -8px 0 24px; padding: 4px;
   background: var(--lg-input); border: 1px solid var(--lg-border); border-radius: 12px;
 }
 .company-toggle-opt {
@@ -2103,6 +2107,7 @@ button.act-field.picked { border-color: var(--accent-blue); background: rgba(0, 
 .cf-mode:disabled { cursor: default; }
 /* Kangabeats' logo is upright: keep it compact on the login card. */
 [data-company="kangabeats"] .login-logo { width: auto; height: 124px; margin-bottom: 22px; }
+[data-company="followup"] .login-logo { width: 100%; max-width: 300px; height: auto; margin-bottom: 22px; }
 
 /* ── Client Master > Move to another company (MoveClientModal) ─────────── */
 .move-client-modal { max-width: 640px; max-height: 88vh; }

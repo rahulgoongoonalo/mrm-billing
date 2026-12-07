@@ -15,6 +15,7 @@ const statementRoutes = require('./routes/statements');
 const clientMailRoutes = require('./routes/clientMail');
 const activityRoutes = require('./routes/activity');
 const referralRoutes = require('./routes/referrals');
+const followupRoutes = require('./routes/followup');
 const path = require('path');
 
 // Import models for initialization
@@ -67,6 +68,8 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/client-mail', clientMailRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/referrals', referralRoutes);
+// Money Follow Up (collections workspace): reads MRM + Kangabeats, writes only its own database.
+app.use('/api/followup', followupRoutes);
 
 // The logo in client mail signatures (mail clients block inline data: images).
 app.get('/mail-assets/mrm-logo.png', (req, res) => {
@@ -176,6 +179,13 @@ app.listen(PORT, async () => {
     sendLowRoyaltyReport();
   }, { timezone: 'Asia/Kolkata' });
   console.log('Low Royalty Report scheduled monthly on the 19th at 9:00 AM IST');
+
+  // Money Follow Up morning mail — Mon to Sat at 9:30 AM IST, only if switched on in its Settings
+  cron.schedule('30 9 * * 1-6', () => {
+    require('./followup/morningMail').sendMorningMail()
+      .then((r) => console.log('Follow-up morning mail:', r.sent ? `sent to ${r.to.join(', ')}` : r.reason))
+      .catch((error) => console.error('Follow-up morning mail failed:', error.message));
+  }, { timezone: 'Asia/Kolkata' });
 });
 
 module.exports = app;
