@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { COMPANY, COMPANY_LIST, switchCompany } from '../company';
+import { COMPANY, PORTAL_LIST, switchCompany } from '../company';
 import Icon from './Icon';
 
 // The company's logo on a white tile (both logos are drawn for a light
@@ -37,7 +37,7 @@ function CompanySwitcher({ variant = 'sidebar', subtitle }) {
   if (variant === 'login') {
     return (
       <div className="company-toggle" role="radiogroup" aria-label="Company">
-        {COMPANY_LIST.map((c) => (
+        {PORTAL_LIST.map((c) => (
           <button
             key={c.key}
             type="button"
@@ -74,8 +74,8 @@ function CompanySwitcher({ variant = 'sidebar', subtitle }) {
 
       {open && (
         <div className="company-pop" role="menu" aria-label="Switch company">
-          <div className="company-pop-head">Switch company</div>
-          {COMPANY_LIST.map((c) => {
+          <div className="company-pop-head">Switch portal</div>
+          {PORTAL_LIST.map((c) => {
             const current = c.key === COMPANY.key;
             return (
               <button
@@ -96,7 +96,7 @@ function CompanySwitcher({ variant = 'sidebar', subtitle }) {
               </button>
             );
           })}
-          <p className="company-pop-note">Each company has its own clients, entries and reports.</p>
+          <p className="company-pop-note">Each company has its own clients, entries and reports. Money Follow Up reads both for calling and collections.</p>
         </div>
       )}
     </div>
