@@ -1221,6 +1221,44 @@ body { font-family: 'DM Sans', -apple-system, sans-serif; background: var(--bg-p
 /* --- Main column --- */
 .app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
+/* --- Sidebar as a slim icon rail that opens on hover (desktop only) ---
+   Used by all three portals (MRM, Kangabeats, Money Follow Up); the open /
+   close logic is in hooks/useHoverRail.js. Phones keep the slide-in drawer. */
+@media (min-width: 1025px) {
+  .app-rail { position: fixed; top: 0; left: 0; bottom: 0; z-index: 950; width: 76px; overflow-x: hidden; transition: width .22s ease, box-shadow .22s ease; }
+  .app-rail.wide { width: 264px; box-shadow: 14px 0 44px rgba(0, 0, 0, 0.5); }
+  .app-rail:not(.wide) { scrollbar-width: none; }
+  .app-rail:not(.wide)::-webkit-scrollbar { display: none; }
+  /* the inside is always laid out full width; the rail just shows less of it */
+  .app-rail > * { width: 264px; }
+  .app-rail ~ .app-main { margin-left: 76px; }
+  .app-rail .nav-item { padding-left: 17px; white-space: nowrap; transition: width .22s ease, background .2s ease, color .2s ease; }
+  .app-rail:not(.wide) .nav-item { width: 52px; }
+  .app-rail .nav-item span,
+  .app-rail .nav-section-title,
+  .app-rail .sidebar-brand,
+  .app-rail .company-switch-chev,
+  .app-rail .sidebar-user-text,
+  .app-rail .app-footer { transition: opacity .18s ease; }
+  .app-rail:not(.wide) .nav-item span,
+  .app-rail:not(.wide) .nav-section-title,
+  .app-rail:not(.wide) .sidebar-brand,
+  .app-rail:not(.wide) .company-switch-chev,
+  .app-rail:not(.wide) .sidebar-user-text,
+  .app-rail:not(.wide) .app-footer { opacity: 0; pointer-events: none; }
+  .app-rail:not(.wide) .company-switch-btn:hover { background: none; border-color: transparent; }
+  .app-rail .sidebar-user { padding-left: 9px; }
+  .app-rail:not(.wide) .app-sidebar-header { border-bottom-color: transparent; }
+  .app-rail:not(.wide) .app-sidebar-nav { padding-top: 10px; }
+  /* MRM's wide mark shrinks to fit the closed rail, centred on the icons */
+  .app-rail .company-mark[data-company="mrm"] { transition: width .22s ease, margin .22s ease, padding .22s ease; }
+  .app-rail:not(.wide) .company-mark[data-company="mrm"] { width: 52px; min-width: 0; margin-left: -6px; padding: 0 4px; }
+  .app-rail:not(.wide) .company-mark[data-company="mrm"] img { width: 100%; height: auto; }
+  /* the portal menu fits inside the open rail (the rail clips anything wider) */
+  .app-rail .company-pop { width: 240px; }
+  .app-rail:not(.wide) .company-pop { display: none; }
+}
+
 .app-topbar { flex-shrink: 0; display: flex; align-items: center; gap: 16px; padding: 18px 32px; border-bottom: 1px solid var(--border-color); background: var(--bg-primary); }
 .topbar-menu { display: none; background: none; border: 1px solid var(--border-color); color: var(--text-secondary); border-radius: 10px; padding: 8px; cursor: pointer; }
 .topbar-menu:hover { background: var(--bg-input); color: var(--text-primary); }

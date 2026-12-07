@@ -44,7 +44,7 @@ router.get('/home', async (req, res) => {
       group: groupOf(r), status: r.status, nextDate: r.nextDate, promise: r.promise, hold: r.hold,
       lastContactAt: r.lastContactAt, lastContactOutcome: r.lastContactOutcome, lastFeedback: r.lastFeedback,
       owner: r.owner, excluded: r.excluded, excludedReason: r.excludedReason, isTest: r.isTest,
-      monthsUnpaid: r.monthsUnpaid, owingFrom: r.owingFrom, contacts: r.contacts,
+      monthsUnpaid: r.monthsUnpaid, owingFrom: r.owingFrom, contacts: r.contacts, lastEntryAt: r.lastEntryAt,
       recent: recentBy.has(r.key) ? (({ kind, payment, royalty, at }) => ({ kind, payment, royalty, at }))(recentBy.get(r.key)) : null,
     }));
     const order = { overdue: 0, today: 1, new: 2 };

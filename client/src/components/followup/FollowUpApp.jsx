@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import useHoverRail from '../../hooks/useHoverRail';
 import CompanySwitcher from '../CompanySwitcher';
 import Footer from '../Footer';
 import Icon from '../Icon';
@@ -14,7 +15,7 @@ import '../../styles/FollowUp.css';
 // top bar, pages) on the same look as the billing app.
 
 const PAGES = [
-  { id: 'home', label: 'Follow Up', icon: 'message', title: 'Follow Up', subtitle: 'Send the WhatsApp, tap what happened, pick the next date' },
+  { id: 'home', label: 'Follow Up', icon: 'message', title: 'Follow Up', subtitle: 'Message the client, tap what happened, pick the next date' },
   { id: 'dashboard', label: 'Dashboard', icon: 'activity', title: 'Dashboard', subtitle: 'What is due, how old it is, and the money month by month' },
   { id: 'settings', label: 'Settings', icon: 'settings', title: 'Settings', subtitle: 'Who does what', admin: true },
 ];
@@ -29,20 +30,7 @@ function FollowUpApp() {
   const [route, setRoute] = useState(pageFromHash);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState(null);
-  // Desktop: the sidebar is a slim icon rail; it opens while the mouse is on it
-  // (or when clicked) and closes when the mouse leaves, on a click elsewhere,
-  // or after picking a page.
-  const [wide, setWide] = useState(false);
-  const railRef = useRef(null);
-  const hoverTimer = useRef(null);
-  const widen = (on, wait) => { clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => setWide(on), wait); };
-  useEffect(() => () => clearTimeout(hoverTimer.current), []);
-  useEffect(() => {
-    if (!wide) return undefined;
-    const away = (e) => { if (railRef.current && !railRef.current.contains(e.target)) setWide(false); };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
-  }, [wide]);
+  const { railClass, railProps, close: closeRail } = useHoverRail();
 
   useEffect(() => {
     const on = () => { setRoute(pageFromHash()); setOpen(false); };
@@ -68,12 +56,9 @@ function FollowUpApp() {
       <div className="app-shell fu-app">
         <div className={`sidebar-scrim ${open ? 'show' : ''}`} onClick={() => setOpen(false)} aria-hidden="true" />
         <aside
-          ref={railRef}
-          className={`app-sidebar fu-rail ${open ? 'open' : ''} ${wide ? 'wide' : ''}`}
+          {...railProps}
+          className={`app-sidebar ${railClass} ${open ? 'open' : ''}`}
           aria-label="Main navigation"
-          onMouseEnter={() => widen(true, 90)}
-          onMouseLeave={() => widen(false, 220)}
-          onClick={() => { if (!wide) widen(true, 0); }}
         >
           <div className="app-sidebar-header">
             <CompanySwitcher subtitle="MRM + Kangabeats collections" />
@@ -87,7 +72,7 @@ function FollowUpApp() {
                 <button
                   key={p.id}
                   className={`nav-item ${page.id === p.id ? 'active' : ''}`}
-                  onClick={(e) => { e.stopPropagation(); go(`#/${p.id}`); setWide(false); }}
+                  onClick={(e) => { e.stopPropagation(); go(`#/${p.id}`); closeRail(); }}
                   title={p.label}
                   aria-current={page.id === p.id ? 'page' : undefined}
                 >

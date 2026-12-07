@@ -3,6 +3,7 @@ import { useApp } from '../contexts/AppContext';
 import { useAuth } from '../contexts/AuthContext';
 import { NAV_GROUPS } from '../navigation';
 import Icon from './Icon';
+import useHoverRail from '../hooks/useHoverRail';
 import Footer from './Footer';
 import CompanySwitcher from './CompanySwitcher';
 
@@ -10,6 +11,7 @@ function Sidebar({ activeView, onNavigate, open, onClose }) {
   const { settings } = useApp();
   const { user, logout } = useAuth();
   const { financialYear } = settings;
+  const { railClass, railProps, close: closeRail } = useHoverRail();
 
   return (
     <>
@@ -18,7 +20,7 @@ function Sidebar({ activeView, onNavigate, open, onClose }) {
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside className={`app-sidebar ${open ? 'open' : ''}`} aria-label="Main navigation">
+      <aside {...railProps} className={`app-sidebar ${railClass} ${open ? 'open' : ''}`} aria-label="Main navigation">
         <div className="app-sidebar-header">
           <CompanySwitcher subtitle={`FY ${financialYear.startYear}–${financialYear.endYear}`} />
           <button className="sidebar-close" onClick={onClose} aria-label="Close navigation">
@@ -34,7 +36,8 @@ function Sidebar({ activeView, onNavigate, open, onClose }) {
                 <button
                   key={item.id}
                   className={`nav-item ${activeView === item.id ? 'active' : ''}`}
-                  onClick={() => onNavigate(item.id)}
+                  onClick={(e) => { e.stopPropagation(); onNavigate(item.id); closeRail(); }}
+                  title={item.label}
                   aria-current={activeView === item.id ? 'page' : undefined}
                 >
                   <Icon name={item.icon} />
@@ -53,7 +56,7 @@ function Sidebar({ activeView, onNavigate, open, onClose }) {
               <span>{user?.role === 'admin' ? 'Admin' : 'Team member'}</span>
             </div>
           </div>
-          <button className="nav-item sidebar-logout" onClick={logout}>
+          <button className="nav-item sidebar-logout" onClick={logout} title="Logout">
             <Icon name="logout" />
             <span>Logout</span>
           </button>
