@@ -4,16 +4,16 @@ import { followUpApi } from '../../services/api';
 import Icon from '../Icon';
 import { useFuToast } from './fuContext';
 import {
-  CHOICES, COMPANY_BADGE, OUTCOME_LABEL, OUTCOME_TONE, addDays, ago, errMsg, fmtDay, fmtWhen, inr, messageText, monthName,
-  nextStep, phoneList, standing, suggestMessage, todayIST, waNumber,
+  CHOICES, COMPANY_BADGE, OUTCOME_LABEL, OUTCOME_TONE, addDays, ago, errMsg, fmtDay, fmtWhen, inr, monthName,
+  nextStep, phoneList, standing, todayIST,
 } from './fuShared';
 
 // The whole follow-up job on one screen, laid out like Data Entry:
-// clients on the left, the picked client on the right. Send the WhatsApp,
+// clients on the left, the picked client on the right. Message the client,
 // tap what happened, pick the next date, Save — and the next client opens.
 
 const TABS = [
-  ['call', 'To call', 'Everyone who owes money and needs a message now. Start from the top: send the WhatsApp, tap what happened, Save — the next client opens.'],
+  ['call', 'To call', 'Everyone who owes money and needs a message now. Start from the top: message the client, tap what happened, Save — the next client opens.'],
   ['waiting', 'Waiting', 'Said “No reply”, “Will pay” or “Follow up later”. They wait here and come back to To call by themselves on the date you picked (or open one and tap “Move to To call now”).'],
   ['team', 'With team', 'Said “Says paid” (accounts check the payment) or “Problem” (sent to a senior). They come back to To call when that person answers.'],
   ['off', 'Not calling', 'Clients you chose to stop calling, with the reason. Open one and tap “Start calling again” to bring it back.'],
@@ -27,7 +27,30 @@ const FILTERS = [
   ['today', 'Today', (r) => r.status === 'today'],
   ['new', 'Not contacted', (r) => r.status === 'new'],
   ['never', 'Never paid', (r) => r.neverPaid],
+  ['mrm', 'MRM', (r) => r.company === 'mrm'],
+  ['kangabeats', 'Kangabeats', (r) => r.company === 'kangabeats'],
 ];
+
+// How the list is ordered. '' keeps the suggested order (who to message first).
+// The choice is remembered on this computer.
+const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthOrder = (s) => { const [m, y] = String(s || '').split(' '); return Number(y) * 12 + MON3.indexOf(m); };
+const time = (v) => (v ? new Date(v).getTime() : 0);
+const SORTS = [
+  ['', 'Suggested order', null],
+  ['entry-new', 'Latest entry first', (a, b) => time(b.lastEntryAt) - time(a.lastEntryAt)],
+  ['entry-old', 'Oldest entry first', (a, b) => (time(a.lastEntryAt) || Infinity) - (time(b.lastEntryAt) || Infinity)],
+  ['due-old', 'Owing longest first', (a, b) => (b.monthsUnpaid || 0) - (a.monthsUnpaid || 0)],
+  ['due-new', 'Owing shortest first', (a, b) => (a.monthsUnpaid || 0) - (b.monthsUnpaid || 0)],
+  ['big', 'Biggest amount first', (a, b) => b.balance - a.balance],
+  ['small', 'Smallest amount first', (a, b) => a.balance - b.balance],
+  ['paid-old', 'Paid longest ago first', (a, b) => (a.neverPaid ? -Infinity : monthOrder(a.lastPayment)) - (b.neverPaid ? -Infinity : monthOrder(b.lastPayment))],
+  ['msg-old', 'Messaged longest ago first', (a, b) => time(a.lastContactAt) - time(b.lastContactAt)],
+  ['msg-new', 'Messaged recently first', (a, b) => time(b.lastContactAt) - time(a.lastContactAt)],
+  ['name', 'Name A–Z', (a, b) => a.name.localeCompare(b.name)],
+];
+const SORT_KEY = 'fuSort';
+const savedSort = () => { try { const v = localStorage.getItem(SORT_KEY); return SORTS.some(([k]) => k === v) ? v : ''; } catch (e) { return ''; } };
 
 const blank = () => ({ outcome: '', nextDate: '', promiseAmount: '', promiseDate: '', paymentRef: '', nextOwner: '', feedback: '' });
 const typing = (el) => el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
@@ -51,6 +74,7 @@ function FuHome({ params = {} }) {
   const [tab, setTab] = useState(TABS.some(([k]) => k === params.tab) ? params.tab : 'call');
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState(params.q || '');
+  const [sort, setSort] = useState(savedSort);
   const [selected, setSelected] = useState(null);     // row key
   const [client, setClient] = useState(null);         // detail of the selected client
   const [form, setForm] = useState(blank);
@@ -76,8 +100,15 @@ function FuHome({ params = {} }) {
   const filterCounts = useMemo(() => Object.fromEntries(FILTERS.map(([k, , f]) => [k, tabRows.filter(f).length])), [tabRows]);
   const list = useMemo(() => {
     const f = FILTERS.find(([k]) => k === filter);
-    return f && !search ? tabRows.filter(f[2]) : tabRows;
-  }, [tabRows, filter, search]);
+    const rows = f && !search ? tabRows.filter(f[2]) : tabRows;
+    const by = SORTS.find(([k]) => k === sort)?.[2];
+    // ties keep the suggested order (Array.sort is stable)
+    return by ? [...rows].sort(by) : rows;
+  }, [tabRows, filter, search, sort]);
+  const pickSort = (v) => {
+    setSort(v);
+    try { localStorage.setItem(SORT_KEY, v); } catch (e) { /* storage unavailable */ }
+  };
   const counts = useMemo(() => {
     const c = { '': 0 };
     for (const r of home?.rows || []) { c[r.group] = (c[r.group] || 0) + 1; c['']++; }
@@ -231,8 +262,6 @@ function FuHome({ params = {} }) {
   const row = home.rows.find((r) => r.key === selected);
   const phones = c ? phoneList(c.phone) : [];
   const link = client?.ledger.statementUrl;
-  // WhatsApp opens with the reminder that fits (first / follow-up / promise / firm).
-  const waText = c ? messageText(suggestMessage(c), c, link) : '';
   const opt = form.outcome;
   const done = t.today?.clients || 0;
   const left = counts.call || 0;
@@ -302,6 +331,16 @@ function FuHome({ params = {} }) {
                 ))}
               </div>
             )}
+            {tabRows.length > 1 && (
+              <label className={`fu-sort ${sort ? 'on' : ''}`}>
+                <Icon name="list" size={14} />
+                <span>Sort</span>
+                <select value={sort} onChange={(e) => pickSort(e.target.value)} aria-label="Sort the list">
+                  {SORTS.map(([k, l]) => <option key={k || 'suggested'} value={k}>{l}</option>)}
+                </select>
+                {sort && <button type="button" className="fu-sort-x" onClick={(e) => { e.preventDefault(); pickSort(''); }} title="Back to suggested order"><Icon name="close" size={12} /></button>}
+              </label>
+            )}
           </div>
           <div className="client-list fu-list">
             {!list.length && <div className="fu-none">{search ? 'No client found.' : tab === 'call' && !filter ? 'Everyone is done. Well done!' : 'Nobody here.'}</div>}
@@ -322,7 +361,8 @@ function FuHome({ params = {} }) {
                     <span className="client-id">{r.clientId} · {COMPANY_BADGE[r.company]}</span>
                     {r.recent?.kind === 'payment' ? <span className="fu-recent fu-green">Paid {inr(r.recent.payment)} {ago(r.recent.at)}</span>
                       : r.recent?.kind === 'royalty' ? <span className="fu-recent fu-blue">New royalty {ago(r.recent.at)}</span>
-                        : r.lastContactAt && <span>Msg {ago(r.lastContactAt)}</span>}
+                        : sort.startsWith('entry') && r.lastEntryAt ? <span>Entry {ago(r.lastEntryAt)}</span>
+                          : r.lastContactAt && <span>Msg {ago(r.lastContactAt)}</span>}
                   </div>
                 </div>
               );
@@ -386,9 +426,6 @@ function FuHome({ params = {} }) {
                   {phones.map((p) => (
                     <div key={p} className="fu-contact-phone">
                       <span><Icon name="phone" size={15} /> {p}</span>
-                      <a className="btn btn-sm fu-wa" target="_blank" rel="noreferrer" href={`https://wa.me/${waNumber(p)}?text=${encodeURIComponent(waText)}`}>
-                        <Icon name="message" size={14} /> WhatsApp
-                      </a>
                     </div>
                   ))}
                   {!phones.length && <span className="fu-muted">No phone number – add it in Client Master of {COMPANY_BADGE[c.company]}.</span>}

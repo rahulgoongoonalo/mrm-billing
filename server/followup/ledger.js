@@ -38,7 +38,7 @@ const RECEIPT_FIELDS = ['currentMonthReceipt', 'previousMonthReceipt'];
 const ENTRY_FIELDS = ['clientId', 'month', 'year', 'totalOutstanding', 'previousMonthOutstanding', 'totalCommission',
   'currentMonthGst', 'previousOutstandingGst', 'currentMonthInvoiceTotal', 'previousOutstandingInvoiceTotal',
   'currentMonthReceipt', 'previousMonthReceipt', 'currentMonthTds', 'previousMonthTds', 'extraAmount',
-  ...SOCIETIES.map((s) => SOCIETY_FIELDS[s].amount)].join(' ');
+  'updatedAt', ...SOCIETIES.map((s) => SOCIETY_FIELDS[s].amount)].join(' ');
 
 async function readCompany(key) {
   return runWithCompany(key, async () => {
@@ -138,6 +138,8 @@ async function readCompany(key) {
         totalRoyalty: rev,
         totalReceived: r2(paid.reduce((s, e) => s + receipt(e), 0)),
         latestOrder: last ? idx(last) : null,
+        // when this client's account was last entered or changed in the billing app
+        lastEntryAt: es.reduce((m, e) => (e.updatedAt && (!m || e.updatedAt > m) ? e.updatedAt : m), null),
         isTest: test,
       });
     }

@@ -55,11 +55,6 @@ export const phoneList = (raw) => String(raw || '')
   .split(/[,/;]|\s{2,}/)
   .map((p) => p.trim())
   .filter((p) => p.replace(/\D/g, '').length >= 8);
-export const waNumber = (p) => {
-  const d = p.replace(/\D/g, '');
-  return d.length === 10 ? `91${d}` : d.replace(/^0+/, '');
-};
-
 export const errMsg = (e, fallback) => e?.response?.data?.message || e?.message || fallback;
 
 // One line saying where a client stands, and its colour.
@@ -87,38 +82,6 @@ export function ago(v) {
   if (n < 14) return `${n} days ago`;
   if (n < 60) return `${Math.floor(n / 7)} weeks ago`;
   return fmtDay(day(v));
-}
-
-// ---------- the WhatsApp message ----------
-const SIGN = { mrm: 'MRM – Music Rights Management', kangabeats: 'Kangabeats' };
-// The message that fits where the client stands.
-export function suggestMessage(c) {
-  if (c.promise && c.promise.status !== 'kept') return 'promise';
-  if ((c.monthsUnpaid || 0) >= 6 && c.contacts > 0) return 'firm';
-  return c.contacts > 0 ? 'follow' : 'first';
-}
-export function messageText(kind, c, link) {
-  const due = inr(c.balance, 2);
-  const sign = `Thank you,\n${SIGN[c.company] || SIGN.mrm}`;
-  const stmt = link ? `\n\nYour statement: ${link}` : '';
-  switch (kind) {
-    case 'follow':
-      return `Dear ${c.name},\n\nFollowing up on our earlier message: ${due} is still outstanding on your account (as at ${c.asAt}).${stmt}\n\nPlease let us know by when we can expect the payment. If it is already paid, kindly share the payment details.\n\n${sign}`;
-    case 'promise': {
-      const p = c.promise || {};
-      const amt = p.amount ? inr(p.amount, 2) : due;
-      const line = p.status === 'missed'
-        ? `You had confirmed the payment of ${amt} by ${fmtDay(p.date)}, but we have not received it yet. Could you please let us know the status?`
-        : p.status === 'due'
-          ? `This is a reminder that the payment of ${amt} you confirmed is due today.`
-          : `Thank you for confirming the payment of ${amt} by ${fmtDay(p.date)}. This is a gentle reminder for the same.`;
-      return `Dear ${c.name},\n\n${line}\n\nTotal outstanding: ${due} (as at ${c.asAt}).${stmt}\n\n${sign}`;
-    }
-    case 'firm':
-      return `Dear ${c.name},\n\n${due} has been outstanding on your account${c.owingFrom ? ` since ${c.owingFrom}` : ''}${c.monthsUnpaid ? ` (${c.monthsUnpaid} months)` : ''}. We request you to clear the dues within the next 7 days.${stmt}\n\nIf you have any question about the statement, please reply here and we will sort it out quickly.\n\nRegards,\n${SIGN[c.company] || SIGN.mrm}`;
-    default:
-      return `Dear ${c.name},\n\nHope you are doing well. This is a gentle reminder that ${due} is outstanding on your account (as at ${c.asAt}).${stmt}\n\nKindly arrange the payment at your earliest convenience. If you have already paid, please share the payment details so we can update our records.\n\n${sign}`;
-  }
 }
 
 // What saving this answer will do, in one line (so nobody wonders where the client went).
