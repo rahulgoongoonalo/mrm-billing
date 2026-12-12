@@ -5,7 +5,7 @@ import Icon from '../Icon';
 import { go, useFuToast } from './fuContext';
 import { COMPANY_BADGE, errMsg, inr, monthName, todayIST } from './fuShared';
 
-// Everything at a glance: what is due, how old it is, where the follow-up
+// Everything at a glance: what is due, how big and how old it is, where the follow-up
 // stands, and the money month by month (from MRM and Kangabeats entries).
 
 const GROUPS = { call: ['To call', 'orange'], waiting: ['Waiting', 'green'], team: ['With team', 'purple'], off: ['Not calling', 'grey'] };
@@ -17,6 +17,19 @@ const BAND_TEXT = {
   '12+ months': '12 months or more without payment',
   Other: 'No royalty yet',
 };
+const SIZE_TEXT = {
+  '10L+': 'Above ₹10 lakh',
+  '5L-10L': '₹5 lakh – ₹10 lakh',
+  '3L-5L': '₹3 lakh – ₹5 lakh',
+  '1L-3L': '₹1 lakh – ₹3 lakh',
+  '50k-1L': '₹50,000 – ₹1 lakh',
+  '10k-50k': '₹10,000 – ₹50,000',
+  '1k-10k': '₹1,000 – ₹10,000',
+  '0-1k': 'Up to ₹1,000',
+  zero: 'Nothing due (₹0)',
+};
+// Text of a group from either table ("how big" or "how old").
+const groupText = (kind, b) => (kind === 'size' ? SIZE_TEXT[b] : BAND_TEXT[b]) || b;
 const fyOf = (order) => { const y = Math.floor(order / 12); return order % 12 >= 3 ? y : y - 1; };
 const fyLabel = (y) => `FY ${y}-${String(y + 1).slice(2)}`;
 
@@ -26,7 +39,7 @@ function FuDashboard() {
   const [co, setCo] = useState('');
   const [fy, setFy] = useState(null);
   const [tests, setTests] = useState(false);   // practise clients (TEST) left out unless ticked
-  const [band, setBand] = useState(null);      // the "how old" group whose clients are shown
+  const [band, setBand] = useState(null);      // { kind: 'size' | 'age', band } whose clients are shown
   const bandRef = useRef(null);
 
   const load = useCallback(async (fresh = false) => {
@@ -69,18 +82,21 @@ function FuDashboard() {
       ['Month', 'Entries', 'Royalty', 'Our fee', 'GST', 'Paid', 'TDS', 'Due at month end', 'Follow-ups', 'Promised'],
       ...months.map((m) => [m.month, m.clients, m.royalty, m.fee, m.gst, m.received, m.tds, m.due, m.contacts || 0, m.promised || 0]),
     ], [12, 8, 14, 12, 12, 14, 10, 16, 10, 12]);
+    add('How big', [['Group', 'Clients', 'Due', 'Never paid'], ...(d.sizes || []).map((b) => [SIZE_TEXT[b.band] || b.band, b.clients, b.due, b.neverPaid])], [28, 10, 14, 10]);
     add('How old', [['Group', 'Clients', 'Due', 'Never paid'], ...d.bands.map((b) => [BAND_TEXT[b.band] || b.band, b.clients, b.due, b.neverPaid])], [36, 10, 14, 10]);
     add('Biggest dues', [['Company', 'Client ID', 'Client', 'Due', 'Last paid'], ...d.top.map((r) => [COMPANY_BADGE[r.company], r.clientId, r.name, r.balance, r.lastPayment || 'Never'])], [8, 11, 34, 14, 12]);
     XLSX.writeFile(wb, `Follow_Up_Dashboard_${todayIST()}.xlsx`);
   };
 
-  const openBand = (b) => {
-    setBand(band === b ? null : b);
-    if (band !== b) setTimeout(() => bandRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  const isOpen = (kind, b) => band?.kind === kind && band.band === b;
+  const openBand = (kind, b) => {
+    const same = isOpen(kind, b);
+    setBand(same ? null : { kind, band: b });
+    if (!same) setTimeout(() => bandRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   };
-  const exportBand = (b) => {
+  const exportBand = (kind, b) => {
     const ws = XLSX.utils.aoa_to_sheet([
-      [`${BAND_TEXT[b.band] || b.band} – ${b.clients} clients – ${todayIST()}`], [],
+      [`${groupText(kind, b.band)} – ${b.clients} clients – ${todayIST()}`], [],
       ['Company', 'Client ID', 'Client', 'Owes since', 'Months unpaid', 'Last paid', 'Last payment', 'Follow-up', 'Due'],
       ...b.list.map((r) => [COMPANY_BADGE[r.company], r.clientId, r.name, r.owingFrom || '', r.monthsUnpaid ?? '', r.lastPayment || 'Never',
         r.lastPaymentAmount || '', GROUPS[r.group][0], r.balance]),
@@ -89,12 +105,14 @@ function FuDashboard() {
     ws['!cols'] = [8, 11, 36, 11, 8, 11, 12, 12, 14].map((wch) => ({ wch }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Clients');
-    XLSX.writeFile(wb, `Due_${(BAND_TEXT[b.band] || b.band).replace(/[^\w]+/g, '_')}_${todayIST()}.xlsx`);
+    XLSX.writeFile(wb, `Due_${groupText(kind, b.band).replace(/[^\w]+/g, '_')}_${todayIST()}.xlsx`);
   };
 
   if (!d) return <div className="fu-loading"><div className="spinner" /><span>Adding up MRM and Kangabeats…</span></div>;
   const t = d.totals;
+  const sizes = d.sizes || [];
   const maxBand = Math.max(1, ...d.bands.map((b) => b.due));
+  const maxSize = Math.max(1, ...sizes.map((b) => b.due));
   const sumOf = (f) => shown.reduce((a, m) => a + (m[f] || 0), 0);
 
   return (
@@ -130,14 +148,15 @@ function FuDashboard() {
 
       <div className="fu-dash-2">
         <section className="data-form">
-          <div className="form-header"><div className="form-header-info"><h2>Where the follow-up stands</h2><span>Click a line to open that list</span></div></div>
+          <div className="form-header"><div className="form-header-info"><h2>How big is the due</h2><span>Clients by the amount they owe · click a line to see its clients</span></div></div>
           <table className="report-table fu-dtable">
             <tbody>
-              {d.groups.map((g) => (
-                <tr key={g.group} className="fu-click" onClick={() => go(`#/home?tab=${g.group}`)}>
-                  <td><span className={`fu-dot fu-bg-${GROUPS[g.group][1]}`} />{GROUPS[g.group][0]}</td>
-                  <td className="num">{g.clients} clients</td>
-                  <td className="num"><b>{inr(g.due)}</b></td>
+              {sizes.map((b) => (
+                <tr key={b.band} className={`fu-click ${isOpen('size', b.band) ? 'fu-row-on' : ''}`} onClick={() => openBand('size', b.band)}>
+                  <td><Icon name="chevron-right" size={14} className="fu-chev" />{SIZE_TEXT[b.band] || b.band}{b.neverPaid ? <small> · {b.neverPaid} never paid</small> : null}</td>
+                  <td className="fu-barcell">{b.band !== 'zero' && <div className="fu-bar"><i style={{ width: `${(b.due / maxSize) * 100}%` }} /></div>}</td>
+                  <td className="num">{b.clients}</td>
+                  <td className="num"><b>{b.band === 'zero' ? '–' : inr(b.due)}</b></td>
                 </tr>
               ))}
             </tbody>
@@ -148,7 +167,7 @@ function FuDashboard() {
           <table className="report-table fu-dtable">
             <tbody>
               {d.bands.map((b) => (
-                <tr key={b.band} className={`fu-click ${band === b.band ? 'fu-row-on' : ''}`} onClick={() => openBand(b.band)}>
+                <tr key={b.band} className={`fu-click ${isOpen('age', b.band) ? 'fu-row-on' : ''}`} onClick={() => openBand('age', b.band)}>
                   <td><Icon name="chevron-right" size={14} className="fu-chev" />{BAND_TEXT[b.band] || b.band}{b.neverPaid ? <small> · {b.neverPaid} never paid</small> : null}</td>
                   <td className="fu-barcell"><div className="fu-bar"><i style={{ width: `${(b.due / maxBand) * 100}%` }} /></div></td>
                   <td className="num">{b.clients}</td>
@@ -161,17 +180,19 @@ function FuDashboard() {
       </div>
 
       {band && (() => {
-        const b = d.bands.find((x) => x.band === band);
+        const { kind } = band;
+        const b = (kind === 'size' ? sizes : d.bands).find((x) => x.band === band.band);
         if (!b) return null;
+        const zero = kind === 'size' && b.band === 'zero';
         return (
           <section className="data-form fu-bandlist" ref={bandRef}>
             <div className="form-header">
               <div className="form-header-info">
-                <h2>{BAND_TEXT[b.band] || b.band}</h2>
-                <span>{b.clients} clients · {inr(b.due)} due{b.neverPaid ? ` · ${b.neverPaid} never paid` : ''} · click a client to open it in Follow Up</span>
+                <h2>{groupText(kind, b.band)}</h2>
+                <span>{b.clients} clients{zero ? '' : ` · ${inr(b.due)} due`}{b.neverPaid ? ` · ${b.neverPaid} never paid` : ''} · click a client to open it in Follow Up</span>
               </div>
               <div className="fu-tools">
-                <button className="btn btn-secondary btn-sm" onClick={() => exportBand(b)}><Icon name="download" size={14} /> Excel</button>
+                <button className="btn btn-secondary btn-sm" onClick={() => exportBand(kind, b)}><Icon name="download" size={14} /> Excel</button>
                 <button className="btn btn-secondary btn-sm" onClick={() => setBand(null)}><Icon name="close" size={14} /> Close</button>
               </div>
             </div>
@@ -188,12 +209,12 @@ function FuDashboard() {
                       <td>{r.owingFrom || '–'}{r.monthsUnpaid ? <small> · {r.monthsUnpaid} months</small> : null}</td>
                       <td>{r.lastPayment ? <>{r.lastPayment} <small>· {inr(r.lastPaymentAmount)}</small></> : <span className="fu-red">Never paid</span>}</td>
                       <td><span className={`fu-${GROUPS[r.group][1]}`}>{GROUPS[r.group][0]}</span></td>
-                      <td className="num"><b>{inr(r.balance)}</b></td>
+                      <td className="num"><b>{r.balance < 0 ? <span className="fu-green" title="Paid in advance">{inr(r.balance)}</span> : inr(r.balance)}</b></td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr><td /><td>Total · {b.clients} clients</td><td /><td /><td /><td className="num">{inr(b.due)}</td></tr>
+                  <tr><td /><td>Total · {b.clients} clients</td><td /><td /><td /><td className="num">{zero ? '–' : inr(b.due)}</td></tr>
                 </tfoot>
               </table>
             </div>
@@ -248,22 +269,38 @@ function FuDashboard() {
         </div>
       </section>
 
-      <section className="data-form">
-        <div className="form-header"><div className="form-header-info"><h2>Biggest dues</h2><span>Click to open the client</span></div></div>
-        <table className="report-table fu-dtable">
-          <tbody>
-            {d.top.map((r, i) => (
-              <tr key={r.key} className="fu-click" onClick={() => go(`#/home?q=${encodeURIComponent(r.clientId)}`)}>
-                <td className="fu-rank">{i + 1}</td>
-                <td><b>{r.name}</b> <span className="client-id">{r.clientId} · {COMPANY_BADGE[r.company]}</span></td>
-                <td>{r.lastPayment ? `Last paid ${r.lastPayment}` : <span className="fu-red">Never paid</span>}</td>
-                <td><span className={`fu-${GROUPS[r.group][1]}`}>{GROUPS[r.group][0]}</span></td>
-                <td className="num"><b>{inr(r.balance)}</b></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <div className="fu-dash-2">
+        <section className="data-form">
+          <div className="form-header"><div className="form-header-info"><h2>Where the follow-up stands</h2><span>Click a line to open that list</span></div></div>
+          <table className="report-table fu-dtable">
+            <tbody>
+              {d.groups.map((g) => (
+                <tr key={g.group} className="fu-click" onClick={() => go(`#/home?tab=${g.group}`)}>
+                  <td><span className={`fu-dot fu-bg-${GROUPS[g.group][1]}`} />{GROUPS[g.group][0]}</td>
+                  <td className="num">{g.clients} clients</td>
+                  <td className="num"><b>{inr(g.due)}</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <section className="data-form">
+          <div className="form-header"><div className="form-header-info"><h2>Biggest dues</h2><span>Click to open the client</span></div></div>
+          <table className="report-table fu-dtable">
+            <tbody>
+              {d.top.map((r, i) => (
+                <tr key={r.key} className="fu-click" onClick={() => go(`#/home?q=${encodeURIComponent(r.clientId)}`)}>
+                  <td className="fu-rank">{i + 1}</td>
+                  <td><b>{r.name}</b> <span className="client-id">{r.clientId} · {COMPANY_BADGE[r.company]}</span></td>
+                  <td>{r.lastPayment ? `Last paid ${r.lastPayment}` : <span className="fu-red">Never paid</span>}</td>
+                  <td><span className={`fu-${GROUPS[r.group][1]}`}>{GROUPS[r.group][0]}</span></td>
+                  <td className="num"><b>{inr(r.balance)}</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
     </div>
   );
 }
