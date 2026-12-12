@@ -189,6 +189,13 @@ const bandList = (rs) => [...rs].sort((a, b) => b.balance - a.balance).map((r) =
   lastPaymentAmount: r.lastPaymentAmount, neverPaid: r.neverPaid, monthsUnpaid: r.monthsUnpaid, owingFrom: r.owingFrom, group: groupOf(r),
 }));
 
+// Amount groups for "How big is the due": [key, from (incl.), below].
+// Only clients owing more than ₹1 are counted, like every other "money due" figure.
+const AMOUNT_BANDS = [
+  ['10L+', 1000000, Infinity], ['5L-10L', 500000, 1000000], ['3L-5L', 300000, 500000], ['1L-3L', 100000, 300000],
+  ['50k-1L', 50000, 100000], ['10k-50k', 10000, 50000], ['1k-10k', 1000, 10000], ['0-1k', 0, 1000],
+];
+
 router.get('/dashboard', async (req, res) => {
   try {
     const st = await workState({ fresh: req.query.refresh === '1' });
@@ -236,6 +243,17 @@ router.get('/dashboard', async (req, res) => {
         const rest = rows.filter((r) => !BAND_ROWS.includes(r.band));
         return rest.length ? [{ band: 'Other', clients: rest.length, due: sum(rest, (r) => r.balance), neverPaid: 0, list: bandList(rest) }] : [];
       })()],
+      // How big the due is: amount groups, biggest first, then clients with
+      // nothing due (an account entered, closing balance ₹1 or less).
+      sizes: (() => {
+        const zero = st.rows.filter((r) => r.balance <= 1 && r.asAt && (tests || !r.isTest));
+        const out = AMOUNT_BANDS.map(([band, lo, hi]) => {
+          const rs = rows.filter((r) => r.balance >= lo && r.balance < hi);
+          return { band, clients: rs.length, due: sum(rs, (r) => r.balance), neverPaid: rs.filter((r) => r.neverPaid).length, list: bandList(rs) };
+        });
+        out.push({ band: 'zero', clients: zero.length, due: 0, neverPaid: 0, list: bandList(zero) });
+        return out;
+      })(),
       top: [...rows].sort((a, b) => b.balance - a.balance).slice(0, 10).map((r) => ({
         key: r.key, company: r.company, clientId: r.clientId, name: r.name, balance: r.balance, lastPayment: r.lastPayment, group: groupOf(r),
       })),
