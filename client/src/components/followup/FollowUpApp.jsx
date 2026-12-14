@@ -7,6 +7,7 @@ import Icon from '../Icon';
 import FuHome from './FuHome';
 import FuDashboard from './FuDashboard';
 import FuSettings from './FuSettings';
+import FuSocieties from './FuSocieties';
 import FuUpdates from './FuUpdates';
 import { ToastCtx, go } from './fuContext';
 import '../../styles/FollowUp.css';
@@ -16,10 +17,11 @@ import '../../styles/FollowUp.css';
 
 const PAGES = [
   { id: 'home', label: 'Follow Up', icon: 'message', title: 'Follow Up', subtitle: 'Message the client, tap what happened, pick the next date' },
+  { id: 'societies', label: 'Society Check', icon: 'clipboard', title: 'Society Check', subtitle: 'Each client\'s societies, half a month at a time (1–15, 16–end): entered, viewed, or not viewed yet' },
   { id: 'dashboard', label: 'Dashboard', icon: 'activity', title: 'Dashboard', subtitle: 'What is due, how old it is, and the money month by month' },
   { id: 'settings', label: 'Settings', icon: 'settings', title: 'Settings', subtitle: 'Who does what', admin: true },
 ];
-// #/home?tab=waiting  |  #/home?q=MRM-8  |  #/dashboard  |  #/settings
+// #/home?tab=waiting  |  #/home?q=MRM-8  |  #/societies  |  #/dashboard  |  #/settings
 const pageFromHash = () => {
   const [path, query = ''] = window.location.hash.replace(/^#\/?/, '').split('?');
   return { id: PAGES.some((p) => p.id === path) ? path : 'home', params: Object.fromEntries(new URLSearchParams(query)), at: Date.now() };
@@ -111,6 +113,7 @@ function FollowUpApp() {
           </header>
           <main className="app-content fu-content">
             {page.id === 'home' && <FuHome key={route.at} params={route.params} />}
+            {page.id === 'societies' && <FuSocieties />}
             {page.id === 'dashboard' && <FuDashboard />}
             {page.id === 'settings' && <FuSettings />}
           </main>

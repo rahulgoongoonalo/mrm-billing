@@ -7,9 +7,11 @@
 
 const express = require('express');
 const mongoose = require('mongoose');
+const User = require('../models/User');
 const { authenticateToken } = require('../middleware/auth');
-const { snapshot, clientLines } = require('../followup/ledger');
-const { OUTCOMES, CHANNELS, COMPANY_KEYS, Event, Task, ClientWork, FuSettings, Seen, getSettings } = require('../followup/store');
+const { snapshot, clientLines, societyMonth, halfWindow } = require('../followup/ledger');
+const { SOCIETIES } = require('../utils/clientProfile');
+const { OUTCOMES, CHANNELS, COMPANY_KEYS, Event, Task, ClientWork, FuSettings, Seen, SocietyCheck, getSettings } = require('../followup/store');
 const { recentUpdates } = require('../followup/updates');
 const { today, istMidnight, isDate, cycleFor, whoAmI, people, workState } = require('../followup/state');
 const { sendMorningMail } = require('../followup/morningMail');
@@ -263,6 +265,134 @@ router.get('/dashboard', async (req, res) => {
   } catch (error) {
     console.error('followup dashboard', error);
     res.status(500).json({ message: 'Could not load the dashboard', error: error.message });
+  }
+});
+
+// ---------- society check ----------
+// Half a month at a time (1-15, 16 to the end, of the month the entries are
+// done in), for every client and each society it is registered with:
+//   entered  - royalty for the society was typed in that month, or is already in
+//              that month's or the month before's entry (ledger.societyMonth)
+//   nothing  - "Viewed": the team looked at the society, nothing to enter - marked here,
+//              or the client's entry (this / last month) was saved this month (auto)
+//   pending  - not checked yet
+// A society with royalty entered but not ticked in Client Master is shown too.
+const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const isMonth = (m) => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+const monthOrder = (m) => { const [y, mm] = m.split('-').map(Number); return y * 12 + mm - 1; };
+const orderMonth = (o) => `${Math.floor(o / 12)}-${String((o % 12) + 1).padStart(2, '0')}`;
+const monthText = (o) => `${MON3[o % 12]} ${Math.floor(o / 12)}`;
+// Each month is looked at in two halves: 1-15 and 16 to the end. Marks are kept
+// per half ("YYYY-MM-1" / "YYYY-MM-2"); older marks saved per month ("YYYY-MM")
+// count in the half they were made in.
+const isPeriod = (p) => typeof p === 'string' && /^\d{4}-(0[1-9]|1[0-2])-[12]$/.test(p);
+const lastDay = (o) => new Date(Date.UTC(Math.floor(o / 12), (o % 12) + 1, 0)).getUTCDate();
+const halfText = (o, h) => `${monthText(o)} · ${h === 1 ? '1–15' : `16–${lastDay(o)}`}`;
+
+router.get('/societies', async (req, res) => {
+  try {
+    const day = today();
+    const now = monthOrder(day.slice(0, 7));
+    const nowHalf = Number(day.slice(8, 10)) <= 15 ? 1 : 2;
+    let month = isMonth(req.query.month) && monthOrder(req.query.month) <= now ? req.query.month : orderMonth(now);
+    let half = req.query.half === '1' || req.query.half === '2' ? Number(req.query.half)
+      : monthOrder(month) === now ? nowHalf : 2;
+    if (monthOrder(month) === now && half > nowHalf) half = nowHalf;   // not the future
+    const period = `${month}-${half}`;
+    const order = monthOrder(month);
+    const win = halfWindow(order, half);
+    const tests = req.query.tests === '1';
+    const [all, checks] = await Promise.all([
+      societyMonth(order, half),
+      SocietyCheck().find({ month: { $in: [period, month] } }).lean(),
+    ]);
+    const checked = new Map(checks
+      .filter((c) => c.month === period || (c.at >= win.start && c.at < win.end))
+      .map((c) => [`${c.company}:${c.clientId}:${c.society}`, c]));
+    const used = new Map();                              // society -> clients
+    let noSocieties = 0;
+    const rows = [];
+    // Names of the people who opened clients (logins live in MRM).
+    const ids = [...new Set(all.flatMap((c) => [c.opened?.userId, c.saved?.userId]).filter((id) => id && mongoose.isValidObjectId(id)))];
+    const names = new Map((await User.find({ _id: { $in: ids } }).select('name').lean()).map((u) => [String(u._id), u.name]));
+    const who = (o) => names.get(o.userId) || (o.userEmail || '').split('@')[0];
+    const openedBy = (o) => (o ? { at: o.at, times: o.times, by: who(o) } : null);
+    const savedBy = (o) => (o ? { at: o.at, entry: o.entry, by: who(o) } : null);
+    for (const c of all) {
+      if (!c.isActive || (c.isTest && !tests)) continue;
+      const socs = SOCIETIES.filter((soc) => c.societies.includes(soc) || c.amounts[soc]);
+      if (!socs.length) { noSocieties++; continue; }
+      const cells = {};
+      const save = savedBy(c.saved);
+      for (const soc of socs) {
+        used.set(soc, (used.get(soc) || 0) + 1);
+        const got = c.amounts[soc];
+        const mark = checked.get(`${c.key}:${soc}`);
+        cells[soc] = got
+          ? { status: 'entered', amount: got.amount, entry: got.entry, typedAt: got.typedAt, date: got.date, emailDate: got.emailDate, registered: c.societies.includes(soc) }
+          : mark
+            ? { status: 'nothing', by: mark.byName, at: mark.at }
+            // The entry was saved this month: looked at, so viewed (from the log).
+            : save ? { status: 'nothing', auto: true, by: save.by, at: save.at, entry: save.entry } : { status: 'pending' };
+      }
+      rows.push({ key: c.key, company: c.company, clientId: c.clientId, name: c.name, isTest: c.isTest, cells, opened: openedBy(c.opened), saved: save });
+    }
+    // Most clients first (IPRS, PRS, ...).
+    const societies = SOCIETIES.filter((soc) => used.has(soc)).sort((x, y) => used.get(y) - used.get(x));
+    res.json({
+      month,
+      half,
+      period,
+      label: halfText(order, half),
+      monthLabel: monthText(order),
+      halves: [1, 2].map((h) => ({ half: h, label: h === 1 ? '1–15' : `16–${lastDay(order)}`, open: order < now || h <= nowHalf })),
+      now: { month: orderMonth(now), half: nowHalf },
+      // This month and the 12 before it.
+      months: Array.from({ length: 13 }, (_, i) => now - i).map((o) => ({ month: orderMonth(o), label: monthText(o) })),
+      societies,
+      rows,
+      noSocieties,
+    });
+  } catch (error) {
+    console.error('followup societies', error);
+    res.status(500).json({ message: 'Could not load the society check', error: error.message });
+  }
+});
+
+// Mark (or clear) "viewed" for one or many client + society cells of a month.
+//   { period: 'YYYY-MM-1' | 'YYYY-MM-2', items: [{ company, clientId, society }], nothing: true | false }
+router.post('/societies/check', async (req, res) => {
+  try {
+    const { period, items, nothing } = req.body || {};
+    const month = period;
+    if (!isPeriod(month)) return res.status(400).json({ message: 'Pick a month and half' });
+    const list = (Array.isArray(items) ? items : []).filter((i) => i && COMPANY_KEYS.includes(i.company)
+      && typeof i.clientId === 'string' && i.clientId && SOCIETIES.includes(i.society));
+    if (!list.length) return res.status(400).json({ message: 'Nothing to mark' });
+    if (list.length > 1000) return res.status(400).json({ message: 'Too many at once' });
+    const C = SocietyCheck();
+    if (nothing === false) {
+      // Also an older mark saved for the whole month (YYYY-MM), if it was made in this half.
+      const win = halfWindow(monthOrder(month.slice(0, 7)), Number(month.slice(-1)));
+      const cells = list.map((i) => ({ company: i.company, clientId: i.clientId, society: i.society }));
+      await C.deleteMany({ $or: [
+        { month, $or: cells },
+        { month: month.slice(0, 7), at: { $gte: win.start, $lt: win.end }, $or: cells },
+      ] });
+    } else {
+      const me = await whoAmI(req);
+      await C.bulkWrite(list.map((i) => ({
+        updateOne: {
+          filter: { month, company: i.company, clientId: i.clientId, society: i.society },
+          update: { $setOnInsert: { byName: me.name, byEmail: me.email, at: new Date() } },
+          upsert: true,
+        },
+      })));
+    }
+    res.json({ ok: true, count: list.length });
+  } catch (error) {
+    console.error('followup societies check', error);
+    res.status(500).json({ message: 'Could not save', error: error.message });
   }
 });
 

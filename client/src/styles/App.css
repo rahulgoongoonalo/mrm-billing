@@ -852,21 +852,73 @@ body { font-family: 'DM Sans', -apple-system, sans-serif; background: var(--bg-p
 .reports-sidebar .nav-section { flex-shrink: 0; }
 
 /* ── Sign-in screen ─────────────────────────────────────────────────── */
-/* A light card on the dark page, so the logo shows in its own colours. */
+/* A light, frosted card on a soft night-blue background, so the logo shows
+   in its own colours. */
 .login-screen {
   --lg-text: #1f2430; --lg-muted: #6b7280; --lg-faint: #9aa1ad;
   --lg-border: #e3e6ec; --lg-input: #f7f8fa; --lg-green: #129437; --lg-green-dark: #0e7a2d;
   position: fixed; inset: 0; z-index: 1000; overflow-y: auto;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   padding: 32px 16px 96px;
-  background: radial-gradient(900px 600px at 50% 0%, rgba(18, 148, 55, .10), transparent 70%), var(--bg-primary);
+  background:
+    radial-gradient(ellipse 75% 60% at 50% 105%, rgba(110, 225, 210, .42), rgba(80, 150, 200, .16) 50%, rgba(40, 80, 160, 0) 100%),
+    linear-gradient(180deg, #08142e 0%, #122a55 50%, #22507a 100%);
 }
 
-.login-card {
-  width: min(420px, 100%); padding: 40px 40px 36px;
-  background: #fff; color: var(--lg-text); border-radius: 20px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+/* The card forms out of aurora light: a beam opens into two, and the card
+   unclips between them; then its contents rise in. */
+.login-stage { position: relative; z-index: 1; width: min(420px, 100%); }
+.login-stage::before, .login-stage::after {
+  content: ''; position: absolute; left: -6%; right: -6%; top: 50%; height: 2px; z-index: 2; pointer-events: none;
+  border-radius: 2px; opacity: 0;
+  background: linear-gradient(90deg, transparent, #6effb4 18%, #9cf3ff 50%, #b48cff 82%, transparent);
+  box-shadow: 0 0 18px 4px rgba(110, 255, 190, .55), 0 0 60px 10px rgba(120, 140, 255, .25);
 }
+.login-stage::before { animation: login-beam-up 1.15s cubic-bezier(.6, 0, .2, 1) .25s both; }
+.login-stage::after { animation: login-beam-down 1.15s cubic-bezier(.6, 0, .2, 1) .25s both; }
+@keyframes login-beam-up {
+  0% { opacity: 0; transform: scaleX(0); top: 50%; }
+  25% { opacity: 1; transform: scaleX(1); top: 50%; }
+  80% { opacity: .9; transform: scaleX(.92); top: 0%; }
+  100% { opacity: 0; transform: scaleX(.88); top: 0%; }
+}
+@keyframes login-beam-down {
+  0% { opacity: 0; transform: scaleX(0); top: 50%; }
+  25% { opacity: 1; transform: scaleX(1); top: 50%; }
+  80% { opacity: .9; transform: scaleX(.92); top: 100%; }
+  100% { opacity: 0; transform: scaleX(.88); top: 100%; }
+}
+/* No fill after the end: a lasting clip-path would switch off the frosting. */
+.login-reveal { animation: login-unclip .85s cubic-bezier(.6, 0, .2, 1) .54s backwards; }
+@keyframes login-unclip {
+  from { clip-path: inset(50% 0 50% 0 round 20px); }
+  to { clip-path: inset(0 0 0 0 round 20px); }
+}
+.login-reveal.is-intro .login-card > * { animation: login-rise .55s cubic-bezier(.2, .7, .2, 1) backwards; }
+.login-reveal.is-intro .login-card > :nth-child(1) { animation-delay: .9s; }
+.login-reveal.is-intro .login-card > :nth-child(2) { animation-delay: .98s; }
+.login-reveal.is-intro .login-card > :nth-child(3) { animation-delay: 1.06s; }
+.login-reveal.is-intro .login-card > :nth-child(n+4) { animation-delay: 1.14s; }
+@keyframes login-rise { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+
+.login-card {
+  position: relative; width: 100%; padding: 40px 40px 36px;
+  background: rgba(255, 255, 255, .88); color: var(--lg-text); border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, .6);
+  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .55), 0 0 70px rgba(90, 255, 190, .14);
+  transition: box-shadow .3s ease, border-color .3s ease, transform .55s cubic-bezier(.2, .7, .2, 1), opacity .4s ease .15s;
+}
+/* Right password: it brightens and fades, then the app appears. */
+.login-card--enter { transform: scale(1.04); opacity: 0; border-color: rgba(190, 255, 225, .95); box-shadow: 0 0 0 3px rgba(150, 255, 210, .5), 0 0 120px rgba(120, 255, 200, .7); }
+.login-screen--enter .login-tagline { opacity: 0; }
+/* Over the app for a moment after signing in, then gone. */
+.aurora-afterglow {
+  position: fixed; inset: 0; z-index: 3000; pointer-events: none;
+  background: radial-gradient(circle at 50% 55%, rgba(215, 255, 238, .75), rgba(110, 240, 200, .35) 45%, rgba(40, 80, 160, 0) 80%);
+  animation: aurora-afterglow .9s ease-out forwards;
+}
+@keyframes aurora-afterglow { from { opacity: 1; } to { opacity: 0; } }
 .login-card--shake { animation: login-shake .42s cubic-bezier(.36, .07, .19, .97); }
 @keyframes login-shake {
   10%, 90% { transform: translateX(-1px); }
@@ -878,7 +930,11 @@ body { font-family: 'DM Sans', -apple-system, sans-serif; background: var(--bg-p
 .login-card-head { margin-bottom: 26px; text-align: center; }
 .login-card-head h1 { font-size: 22px; font-weight: 700; letter-spacing: -.3px; color: var(--lg-text); }
 .login-card-head p { margin-top: 6px; color: var(--lg-muted); font-size: 14px; }
-.login-tagline { margin-top: 20px; font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text-muted); }
+.login-tagline {
+  position: relative; z-index: 1; margin-top: 20px; font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase;
+  color: rgba(214, 236, 255, .62); text-shadow: 0 1px 8px rgba(0, 0, 0, .6); transition: opacity .4s ease;
+  animation: login-rise .6s ease 1.3s backwards;
+}
 
 .login-field { margin-bottom: 18px; }
 .login-label-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; gap: 12px; }
@@ -994,8 +1050,11 @@ body { font-family: 'DM Sans', -apple-system, sans-serif; background: var(--bg-p
   .login-logo { width: 156px; margin-bottom: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .login-card--shake, .login-banner, .login-spinner { animation: none; }
-  .login-submit, .login-input-wrap { transition: none; }
+  .login-card--shake, .login-banner, .login-spinner, .login-reveal, .login-reveal.is-intro .login-card > *, .login-tagline,
+  .login-stage::before, .login-stage::after, .aurora-afterglow { animation: none; }
+  .login-stage::before, .login-stage::after, .aurora-afterglow { display: none; }
+  .login-submit, .login-input-wrap, .login-card { transition: none; }
+  .login-card--enter { transform: none; opacity: 1; }
 }
 
 /* ── Whatsapp Report ────────────────────────────────────────────────── */
@@ -1221,7 +1280,7 @@ body { font-family: 'DM Sans', -apple-system, sans-serif; background: var(--bg-p
 /* --- Main column --- */
 .app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
-/* --- Sidebar as a slim icon rail that opens on hover (desktop only) ---
+/* --- Sidebar as a slim icon rail that opens on a click (desktop only) ---
    Used by all three portals (MRM, Kangabeats, Money Follow Up); the open /
    close logic is in hooks/useHoverRail.js. Phones keep the slide-in drawer. */
 @media (min-width: 1025px) {

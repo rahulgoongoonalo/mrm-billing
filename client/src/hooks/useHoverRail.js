@@ -1,26 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// Desktop sidebar as a slim icon rail: it opens while the mouse is on it (or
-// when it is clicked) and closes when the mouse leaves, on a click anywhere
-// else, or after picking a page (call close()). It stays open while a
-// menu inside it is open. Phones keep the slide-in drawer.
+// Desktop sidebar as a slim icon rail: a click on it opens it (that first
+// click only opens, it does not also pick the icon under the mouse). It
+// closes on a click anywhere else, on Esc, or after picking a page (call
+// close()). Hovering does nothing. Phones keep the slide-in drawer.
 export default function useHoverRail() {
   const [wide, setWide] = useState(false);
   const ref = useRef(null);
-  const timer = useRef(null);
 
-  const widen = useCallback((on, wait) => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setWide(on), wait);
-  }, []);
-  const close = useCallback(() => { clearTimeout(timer.current); setWide(false); }, []);
+  const close = useCallback(() => setWide(false), []);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!wide) return undefined;
     const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setWide(false); };
+    const esc = (e) => { if (e.key === 'Escape' && !ref.current?.querySelector('[aria-expanded="true"]')) setWide(false); };
     document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [wide]);
 
   return {
@@ -28,11 +24,13 @@ export default function useHoverRail() {
     railClass: `app-rail ${wide ? 'wide' : ''}`,
     railProps: {
       ref,
-      onMouseEnter: () => widen(true, 90),
-      // stays open while a menu inside it (the portal switcher) is open;
-      // a click elsewhere closes both
-      onMouseLeave: () => { if (!ref.current?.querySelector('[aria-expanded="true"]')) widen(false, 220); },
-      onClick: () => { if (!wide) widen(true, 0); },
+      onClickCapture: (e) => {
+        // Only the slim desktop rail; the phone drawer is already full width.
+        if (wide || !ref.current || ref.current.offsetWidth > 120) return;
+        e.stopPropagation();
+        e.preventDefault();
+        setWide(true);
+      },
     },
   };
 }
