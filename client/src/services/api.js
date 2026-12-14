@@ -194,6 +194,8 @@ export const followUpApi = {
   settings: () => api.get('/followup/settings'),
   saveSettings: (body) => api.put('/followup/settings', body),
   testMail: () => api.post('/followup/settings/test-mail'),
+  societies: (params = {}) => api.get('/followup/societies', { params }),
+  societiesCheck: (body) => api.post('/followup/societies/check', body),
 };
 
 // Settings API

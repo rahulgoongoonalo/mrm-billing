@@ -121,6 +121,19 @@ const seenSchema = new mongoose.Schema({
   hidden: { type: [String], default: [] },
 }, { versionKey: false });
 
+// Society check: the team viewed a society's statement for a client in a
+// month and nothing came. (Royalty that did come is read from the entries.)
+const societyCheckSchema = new mongoose.Schema({
+  company: { type: String, enum: COMPANY_KEYS, required: true },
+  clientId: { type: String, required: true },
+  society: { type: String, required: true },
+  month: { type: String, required: true },          // YYYY-MM
+  byName: { type: String, default: '' },
+  byEmail: { type: String, default: '' },
+  at: { type: Date, default: Date.now },
+}, { versionKey: false });
+societyCheckSchema.index({ month: 1, company: 1, clientId: 1, society: 1 }, { unique: true });
+
 const model = (name, schema, collection) => {
   const conn = db();
   return conn.models[name] || conn.model(name, schema, collection);
@@ -131,10 +144,11 @@ const Task = () => model('FuTask', taskSchema, 'tasks');
 const ClientWork = () => model('FuClientWork', clientWorkSchema, 'clientWork');
 const FuSettings = () => model('FuSettings', settingsSchema, 'settings');
 const Seen = () => model('FuSeen', seenSchema, 'seen');
+const SocietyCheck = () => model('FuSocietyCheck', societyCheckSchema, 'societyChecks');
 
 async function getSettings() {
   const S = FuSettings();
   return (await S.findOne({ key: 'main' }).lean()) || (await S.create({ key: 'main' })).toObject();
 }
 
-module.exports = { DB_NAME, OUTCOMES, CHANNELS, COMPANY_KEYS, Event, Task, ClientWork, FuSettings, Seen, getSettings };
+module.exports = { DB_NAME, OUTCOMES, CHANNELS, COMPANY_KEYS, Event, Task, ClientWork, FuSettings, Seen, SocietyCheck, getSettings };

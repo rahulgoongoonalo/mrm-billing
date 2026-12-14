@@ -118,13 +118,19 @@ export const AuthProvider = ({ children }) => {
   // The sign-in form tracks its own busy state. Setting the app-wide loading
   // flag here would swap the form for the full-screen spinner and wipe what the
   // user typed, along with any error message.
-  const login = async (email, password) => {
+  // beforeEnter (optional): awaited after the password is accepted and before
+  // the app replaces the sign-in screen, e.g. for its closing animation.
+  const login = async (email, password, { beforeEnter } = {}) => {
     try {
       const res = await authApi.login({ email, password });
 
       localStorage.setItem('accessToken', res.data.accessToken);
       localStorage.setItem('refreshToken', res.data.refreshToken);
       localStorage.setItem('user', JSON.stringify(res.data.user));
+
+      if (beforeEnter) {
+        try { await beforeEnter(); } catch (e) { /* the animation never blocks sign-in */ }
+      }
 
       dispatch({ type: 'SET_USER', payload: res.data.user });
       dispatch({ type: 'SET_TOKENS', payload: { accessToken: res.data.accessToken } });

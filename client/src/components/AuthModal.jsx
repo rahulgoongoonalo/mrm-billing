@@ -89,10 +89,10 @@ function Banner({ type, text, action }) {
   );
 }
 
-function SubmitButton({ loading, children, loadingText }) {
+function SubmitButton({ loading, children, loadingText, done }) {
   return (
-    <button type="submit" className="login-submit" disabled={loading} aria-busy={loading}>
-      {loading && <span className="login-spinner" aria-hidden="true" />}
+    <button type="submit" className="login-submit" disabled={loading} aria-busy={loading && !done}>
+      {loading && (done ? <CheckIcon /> : <span className="login-spinner" aria-hidden="true" />)}
       {loading ? loadingText : children}
     </button>
   );
@@ -115,6 +115,8 @@ const AuthModal = () => {
   const [credError, setCredError] = useState(false);    // outline both fields after a rejected sign-in
   const [done, setDone] = useState(null);               // 'forgot' | 'reset' once those succeed
   const [resetToken] = useState(urlResetToken || '');
+  const [entering, setEntering] = useState(false);      // right password: the card glows and fades
+  const [intro, setIntro] = useState(true);             // contents rise in on first load only
 
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
@@ -125,6 +127,11 @@ const AuthModal = () => {
   useEffect(() => {
     if (urlResetToken) window.history.replaceState({}, '', window.location.pathname);
   }, [urlResetToken]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setIntro(false), 1900);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     if (!shake) return undefined;
@@ -175,9 +182,24 @@ const AuthModal = () => {
 
     setLoading(true);
     setBanner(null);
-    const result = await login(email.toLowerCase(), form.password);
+    const result = await login(email.toLowerCase(), form.password, {
+      // Right password: a short glow and fade, then the app (with a fading afterglow).
+      beforeEnter: () => {
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
+        setEntering(true);
+        return new Promise((resolve) => setTimeout(() => {
+          const glow = document.createElement('div');
+          glow.className = 'aurora-afterglow';
+          const drop = () => glow.remove();
+          glow.addEventListener('animationend', drop);
+          setTimeout(drop, 1200);
+          document.body.appendChild(glow);
+          resolve();
+        }, 550));
+      },
+    });
+    if (result.success) return;                           // the app takes over from here
     setLoading(false);
-    if (result.success) return;
 
     if (result.status === 401) {
       // Same message whichever field was wrong, so it can't be used to probe for accounts.
@@ -253,7 +275,7 @@ const AuthModal = () => {
             ? <button type="button" className="login-link login-link--inline" onClick={() => goTo('forgot')}>Reset your password</button>
             : null} />
 
-        <SubmitButton loading={loading} loadingText="Signing in…">Sign in</SubmitButton>
+        <SubmitButton loading={loading} loadingText={entering ? 'Welcome' : 'Signing in…'} done={entering}>Sign in</SubmitButton>
       </form>
     );
   }
@@ -332,18 +354,23 @@ const AuthModal = () => {
   }
 
   return (
-    <div className="login-screen">
-      <main className={`login-card${shake ? ' login-card--shake' : ''}`}>
-        {COMPANY.logo
-          ? <img className="login-logo" src={`${process.env.PUBLIC_URL}/${COMPANY.logo}`} alt={`${COMPANY.brand} ${COMPANY.name}`} />
-          : <div className="login-wordmark" aria-label={COMPANY.name}>{COMPANY.name}</div>}
-        {view === 'login' && <CompanySwitcher variant="login" />}
-        <div className="login-card-head">
-          <h1>{heading}</h1>
-          {subheading && <p>{subheading}</p>}
+    <div className={`login-screen${entering ? ' login-screen--enter' : ''}`}>
+      {/* The card forms out of a band of aurora light (beams on the stage, the card unclipping). */}
+      <div className="login-stage">
+        <div className={`login-reveal${intro ? ' is-intro' : ''}`}>
+          <main className={`login-card${shake ? ' login-card--shake' : ''}${entering ? ' login-card--enter' : ''}`}>
+            {COMPANY.logo
+              ? <img className="login-logo" src={`${process.env.PUBLIC_URL}/${COMPANY.logo}`} alt={`${COMPANY.brand} ${COMPANY.name}`} />
+              : <div className="login-wordmark" aria-label={COMPANY.name}>{COMPANY.name}</div>}
+            {view === 'login' && <CompanySwitcher variant="login" />}
+            <div className="login-card-head">
+              <h1>{heading}</h1>
+              {subheading && <p>{subheading}</p>}
+            </div>
+            {body}
+          </main>
         </div>
-        {body}
-      </main>
+      </div>
       <p className="login-tagline">Royalty Commission Accounting</p>
     </div>
   );
